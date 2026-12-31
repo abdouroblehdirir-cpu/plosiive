@@ -17,20 +17,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check payload present
+        id: check
+        run: |
+          if [ -f payload_0.txt ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "go=0" >> "$GITHUB_OUTPUT"; fi
+
       - name: Set up Python
+        if: steps.check.outputs.go == '1'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Extract project payload
+        if: steps.check.outputs.go == '1'
         run: |
           set -e
           cat payload_*.txt | tr -d '\n' | base64 -d > payload.tar.xz
           tar -xJf payload.tar.xz
-          rm -f payload.tar.xz part_*.txt .github/workflows/bootstrap.yml payload_*.txt
+          rm -f payload.tar.xz part_*.txt payload_*.txt
           ls -la
 
       - name: Build free background video
+        if: steps.check.outputs.go == '1'
         run: |
           if [ ! -f assets/video/bg.mp4 ]; then
             if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -42,27 +50,38 @@ jobs:
           ls -la assets/video || true
 
       - name: Fetch free data (bootstrap window)
+        if: steps.check.outputs.go == '1'
         run: python scripts/fetch.py --bootstrap
 
       - name: Run prediction engine, walk-forward and calibration
+        if: steps.check.outputs.go == '1'
         run: python scripts/engine.py
 
       - name: Commit site and generated data
+        if: steps.check.outputs.go == '1'
         run: |
           git config user.name "plosiive-bot"
           git config user.email "plosiive-bot@users.noreply.github.com"
           git add -A
-          git reset -- data/history.json 2>/dev/null || true
-          git commit -m "PLOSIIVE: extract site, data and automation" || echo "nothing to commit"
-          git push origin HEAD:main
+          git reset -- .github data/history.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "PLOSIIVE: extract site, data and automation"
+            git pull --rebase --autostash origin main || true
+            git push origin HEAD:main
+          fi
 
       - name: Configure GitHub Pages
+        if: steps.check.outputs.go == '1'
         uses: actions/configure-pages@v5
 
       - name: Upload site artifact
+        if: steps.check.outputs.go == '1'
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
 
       - name: Deploy to GitHub Pages
+        if: steps.check.outputs.go == '1'
         uses: actions/deploy-pages@v4
