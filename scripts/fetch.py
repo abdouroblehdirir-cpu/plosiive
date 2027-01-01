@@ -145,8 +145,14 @@ def main():
     if os.path.exists(hist_path):
         try:
             with open(hist_path, encoding="utf-8") as f:
-                history = json.load(f)
-        except Exception:  # noqa: BLE001
+                raw = json.load(f)
+            # The file is stored as a list of rows, but older caches may hold a dict.
+            if isinstance(raw, list):
+                history = {str(r["id"]): r for r in raw if isinstance(r, dict) and r.get("id") is not None}
+            elif isinstance(raw, dict):
+                history = {str(k): v for k, v in raw.items() if isinstance(v, dict)}
+        except Exception as e:  # noqa: BLE001
+            print(f"[warn] history unreadable, rebuilding: {e}", file=sys.stderr)
             history = {}
 
     today = eat_today()
@@ -156,12 +162,12 @@ def main():
         full = True
     # Always re-fetch recent days (late results + kick-off times), plus upcoming days.
     dates = set()
-    for delta in range(-3, 6):
+    for delta in range(-7, 8):
         dates.add((today + timedelta(days=delta)).isoformat())
     if full:
         start = today - timedelta(days=145)
         d = start
-        while d <= today + timedelta(days=5):
+        while d <= today + timedelta(days=7):
             dates.add(d.isoformat())
             d += timedelta(days=1)
 

@@ -1,10 +1,10 @@
 {
- "fetchedAt": "2026-12-31T05:13:02.497715+00:00",
- "eatToday": "2026-12-31",
- "daysFetched": 151,
+ "fetchedAt": "2027-01-01T03:06:37.410521+00:00",
+ "eatToday": "2027-01-01",
+ "daysFetched": 15,
  "errors": [],
- "totalRows": 40804,
- "finished": 39883,
- "upcomingFixtures": 593,
- "leagues": 771
+ "totalRows": 41042,
+ "finished": 39914,
+ "upcomingFixtures": 800,
+ "leagues": 775
 }

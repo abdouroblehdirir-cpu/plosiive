@@ -10,14 +10,15 @@
       loading: "LOADING SIGNAL...", loadErr: "DATA FEED UNAVAILABLE. THE ENGINE WILL RETRY ON THE NEXT CYCLE.",
       homeKicker: "FREE • AUTOMATED • EVERY 30 MIN",
       homeTitle: "SAFEST DAILY FOOTBALL PREDICTIONS",
-      homeLead: "PLOSIIVE runs a four-family statistical ensemble over every football fixture it can verify for free. Every league. Every goal market. Probabilities in East Africa Time. No subscriptions. No invented data.",
+      homeLead: "PLOSIIVE runs a six-family statistical ensemble over every football fixture it can verify for free. Every league. Every goal market. Probabilities in East Africa Time. No subscriptions. No invented data.",
       openPred: "OPEN PREDICTION CENTER", viewPerf: "PERFORMANCE & METHODOLOGY",
       todaySummary: "TODAY'S SUMMARY", fixturesToday: "MATCHES TODAY", upcoming: "UPCOMING FIXTURES", leagues: "LEAGUES IN FEED", matchesHist: "RESULTS IN MEMORY", settled: "SETTLED PICKS", hits: "HITS", misses: "MISSES", hitRate: "HIT RATE",
       safestTitle: "TODAY'S SAFEST PICKS", safestSub: "Highest-probability selection per match, ranked by model confidence. Expand a row to see all markets above 80%.",
       newsTitle: "FOOTBALL WIRE — LIVE HEADLINES", newsSub: "Auto-fetched from free public football RSS feeds. Headlines are data, not tips.",
       pulseTitle: "ENGINE PULSE",
       wfHit: "WALK-FORWARD HIT RATE", wfBrier: "BRIER SCORE", wfLL: "LOG LOSS", wfN: "EVALUATED MATCHES", weights: "ENSEMBLE WEIGHTS", calibration: "CALIBRATION",
-      model_dc: "Dixon-Coles Poisson", model_pois: "Independent Poisson", model_form: "Recent-form Poisson", model_elo: "Elo-to-Poisson",
+      model_dc: "Dixon-Coles Poisson", model_pois: "Independent Poisson", model_biv: "Bivariate Poisson", model_form: "Recent-form Poisson", model_elo: "Elo-to-Poisson", model_ts: "Gaussian skill (TrueSkill-style)",
+      fair: "FAIR ODDS (1 / P)", fairNote: "Fair odds = 1 / model probability. The free feed has no bookmaker prices, so no bookmaker margin or value claim is made.",
       topPick: "TOP PICK", xg: "MODEL xG", ko: "EAT", league: "LEAGUE", allMarkets: "ALL MARKETS", over80: "MARKETS ABOVE 80%", modelOnly: "MODELED", notModeled: "NOT MODELED — NO FREE EVENT DATA",
       unavailableNote: "These 1xBet market families need event-level data (cards, shots, fouls, ...). PLOSIIVE does not invent numbers, so they stay empty until a free verified source is added.",
       predKicker: "DAILY SLATE • EAT (UTC+3)",
@@ -45,10 +46,10 @@
       sourcesTitle: "FREE DATA SOURCES",
       disclaimerTitle: "DISCLAIMER",
       method1: "Data: fixtures, final scores, half-time scores and leagues come from the free public LiveScore feed. Headlines come from BBC Sport and Sky Sports RSS. No API key is used.",
-      method2: "Models: Dixon-Coles time-weighted Poisson (attack/defence maximum likelihood), independent Poisson, recent-form Poisson, and an Elo-to-Poisson goal expectancy model. Each family produces a full score matrix.",
-      method3: "Ensemble: weights are selected on walk-forward log loss across 1X2, Over/Under 2.5 and BTTS. Weights update on every automated cycle.",
-      method4: "Markets: every goal-derived market is computed from the score matrix. Half-time and second-half distributions assume constant scoring shares. Interval markets use Poisson thinning.",
-      method5: "Calibration: top-pick confidence bands are compared with realised hit rates on walk-forward data; per-band factors correct over- or under-confidence.",
+      method2: "Models: six independent families produce a full score matrix each: Dixon-Coles time-weighted Poisson, independent Poisson, bivariate Poisson with a shared scoring component, recent-form Poisson, Elo-to-Poisson, and Gaussian skill ratings (TrueSkill-style mean and uncertainty).",
+      method3: "Ensemble: weights are selected on walk-forward log loss across 1X2, Over/Under 2.5 and BTTS, then blended with a fixed prior so every family stays active. Weights update on every automated cycle.",
+      method4: "Markets: every goal-derived market is computed from the score matrix. Half-time and second-half distributions assume constant scoring shares. Interval markets use Poisson thinning. Fair odds are 1 / probability and are not bookmaker prices.",
+      method5: "Calibration: top-pick confidence bands are compared with realised hit rates using recency-weighted walk-forward picks plus every settled live hit and miss in the ledger. Per-band factors correct over- or under-confidence on each cycle.",
       method6: "Integrity: a prediction is frozen when the fixture first enters a live slate. Later cycles only add new fixtures and settle results.",
       method7: "Limits: no lineups, injuries, transfers or shot-level xG are invented. Cards, fouls, offsides, shots, posts, substitutions, goal kicks, throw-ins and player stats are marked not modeled.",
       disclaimer: "PLOSIIVE forecasts are statistical probabilities, not betting advice and not a promise of results. A 100% hit rate is mathematically impossible in football. Bet only what you can afford to lose, and only where it is legal. Past performance does not guarantee future results.",
@@ -73,14 +74,15 @@
       loading: "CHARGEMENT DU SIGNAL...", loadErr: "FLUX DE DONNÉES INDISPONIBLE. LE MOTEUR RÉESSAIERA AU PROCHAIN CYCLE.",
       homeKicker: "GRATUIT • AUTOMATISÉ • TOUTES LES 30 MIN",
       homeTitle: "PRÉDICTIONS FOOT LES PLUS SÛRES",
-      homeLead: "PLOSIIVE fait tourner un ensemble statistique à quatre familles sur chaque match vérifiable gratuitement. Toutes les ligues. Tous les marchés de buts. Probabilités en heure d'Afrique de l'Est. Sans abonnement. Sans données inventées.",
+      homeLead: "PLOSIIVE fait tourner un ensemble statistique à six familles sur chaque match vérifiable gratuitement. Toutes les ligues. Tous les marchés de buts. Probabilités en heure d'Afrique de l'Est. Sans abonnement. Sans données inventées.",
       openPred: "OUVRIR LE CENTRE DE PRÉDICTION", viewPerf: "PERFORMANCE ET MÉTHODOLOGIE",
       todaySummary: "RÉSUMÉ DU JOUR", fixturesToday: "MATCHS AUJOURD'HUI", upcoming: "MATCHS À VENIR", leagues: "LIGUES SUIVIES", matchesHist: "RÉSULTATS EN MÉMOIRE", settled: "PARIS RÉGLÉS", hits: "RÉUSSITES", misses: "ÉCHECS", hitRate: "TAUX DE RÉUSSITE",
       safestTitle: "PARIS LES PLUS SÛRS DU JOUR", safestSub: "Sélection la plus probable par match, classée par confiance du modèle. Dépliez une ligne pour voir tous les marchés au-dessus de 80 %.",
       newsTitle: "FIL FOOT — TITRES EN DIRECT", newsSub: "Titres récupérés automatiquement depuis des flux RSS publics gratuits. Les titres sont des données, pas des conseils.",
       pulseTitle: "POULS DU MOTEUR",
       wfHit: "TAUX WALK-FORWARD", wfBrier: "SCORE DE BRIER", wfLL: "LOG LOSS", wfN: "MATCHS ÉVALUÉS", weights: "POIDS DE L'ENSEMBLE", calibration: "CALIBRATION",
-      model_dc: "Poisson Dixon-Coles", model_pois: "Poisson indépendant", model_form: "Poisson forme récente", model_elo: "Elo vers Poisson",
+      model_dc: "Poisson Dixon-Coles", model_pois: "Poisson indépendant", model_biv: "Poisson bivarié", model_form: "Poisson forme récente", model_elo: "Elo vers Poisson", model_ts: "Compétence gaussienne (style TrueSkill)",
+      fair: "COTE ÉQUITABLE (1 / P)", fairNote: "Cote équitable = 1 / probabilité du modèle. Le flux gratuit ne contient pas de cotes bookmakers : aucune marge ni valeur de pari n'est revendiquée.",
       topPick: "MEILLEUR CHOIX", xg: "xG DU MODÈLE", ko: "EAT", league: "LIGUE", allMarkets: "TOUS LES MARCHÉS", over80: "MARCHÉS AU-DESSUS DE 80 %", modelOnly: "MODÉLISÉ", notModeled: "NON MODÉLISÉ — PAS DE DONNÉES ÉVÉNEMENTIELLES GRATUITES",
       unavailableNote: "Ces familles de marchés 1xBet exigent des données événementielles (cartons, tirs, fautes...). PLOSIIVE n'invente aucun chiffre : elles restent vides jusqu'à l'ajout d'une source gratuite vérifiée.",
       predKicker: "LISTE DU JOUR • EAT (UTC+3)",
@@ -108,10 +110,10 @@
       sourcesTitle: "SOURCES DE DONNÉES GRATUITES",
       disclaimerTitle: "AVERTISSEMENT",
       method1: "Données : matchs, scores finaux, scores à la mi-temps et ligues viennent du flux public gratuit LiveScore. Les titres viennent des RSS de BBC Sport et Sky Sports. Aucune clé API.",
-      method2: "Modèles : Poisson Dixon-Coles pondéré dans le temps (maximum de vraisemblance attaque/défense), Poisson indépendant, Poisson de forme récente et un modèle Elo vers espérance de buts. Chaque famille produit une matrice de scores complète.",
-      method3: "Ensemble : les poids sont choisis sur la log loss walk-forward pour 1X2, Plus/Moins 2,5 et BTTS. Les poids se mettent à jour à chaque cycle automatique.",
-      method4: "Marchés : chaque marché dérivé des buts est calculé depuis la matrice de scores. Les distributions de mi-temps et de seconde période supposent des parts de buts constantes. Les intervalles utilisent l'amincissement de Poisson.",
-      method5: "Calibration : les bandes de confiance du meilleur choix sont comparées aux taux réels sur les données walk-forward ; des facteurs par bande corrigent la sur- ou sous-confiance.",
+      method2: "Modèles : six familles indépendantes produisent chacune une matrice de scores complète : Poisson Dixon-Coles pondéré dans le temps, Poisson indépendant, Poisson bivarié avec composante de buts partagée, Poisson de forme récente, Elo vers espérance de buts, et compétence gaussienne (moyenne et incertitude style TrueSkill).",
+      method3: "Ensemble : les poids sont choisis sur la log loss walk-forward pour 1X2, Plus/Moins 2,5 et BTTS, puis mélangés à un a priori fixe pour garder chaque famille active. Les poids se mettent à jour à chaque cycle automatique.",
+      method4: "Marchés : chaque marché dérivé des buts est calculé depuis la matrice de scores. Les distributions de mi-temps et de seconde période supposent des parts de buts constantes. Les intervalles utilisent l'amincissement de Poisson. Les cotes équitables valent 1 / probabilité et ne sont pas des cotes bookmakers.",
+      method5: "Calibration : les bandes de confiance du meilleur choix sont comparées aux taux réels avec les choix walk-forward pondérés par la récence et chaque réussite ou échec réglé du registre. Des facteurs par bande corrigent la sur- ou sous-confiance à chaque cycle.",
       method6: "Intégrité : une prédiction est figée dès que le match entre dans une liste en direct. Les cycles suivants ajoutent seulement de nouveaux matchs et règlent les résultats.",
       method7: "Limites : aucune composition, blessure, transfert ou xG au niveau du tir n'est inventé. Cartons, fautes, hors-jeu, tirs, poteaux, remplacements, dégagements, touches et statistiques joueurs sont marqués non modélisés.",
       disclaimer: "Les prévisions PLOSIIVE sont des probabilités statistiques, pas des conseils de pari et pas une promesse de résultat. Un taux de réussite de 100 % est mathématiquement impossible au football. Ne pariez que ce que vous pouvez perdre, et seulement là où c'est légal. Les performances passées ne garantissent pas les résultats futurs.",
@@ -439,7 +441,8 @@
         var hm = "";
         if (m.hit === true) hm = ' <span class="hitmark badge-ok">✔ ' + t("hit") + "</span>";
         else if (m.hit === false) hm = ' <span class="hitmark badge-bad">✘ ' + t("miss") + "</span>";
-        out.push('<div class="mkt' + (m.p >= 0.8 ? " hi" : "") + '"><span class="n">' + esc(pickName(m)) + hm + '</span><span class="barrow">' + bar(m.p, 8, "cy") + '</span><span class="p">' + pct(m.p) + "</span></div>");
+        var fairO = m.fair != null ? Number(m.fair) : (m.p > 0 ? 1 / m.p : null);
+        out.push('<div class="mkt' + (m.p >= 0.8 ? " hi" : "") + '"><span class="n">' + esc(pickName(m)) + hm + '</span><span class="barrow">' + bar(m.p, 8, "cy") + '</span><span class="p">' + pct(m.p) + (fairO != null ? ' <small class="fair" title="' + esc(t("fair")) + '">@' + fairO.toFixed(2) + "</small>" : "") + "</span></div>");
       });
       out.push("</div>");
     });
@@ -555,8 +558,11 @@
   function statCard(k, v, s, cls) {
     return '<div class="stat"><span class="k">' + esc(k) + '</span><span class="v ' + (cls || "") + '">' + esc(v) + '</span><span class="s">' + esc(s) + "</span></div>";
   }
+  function modelNames() {
+    return { dc: t("model_dc"), pois: t("model_pois"), biv: t("model_biv"), form: t("model_form"), elo: t("model_elo"), ts: t("model_ts") };
+  }
   function modelWeightsHtml(w) {
-    var names = { dc: t("model_dc"), pois: t("model_pois"), form: t("model_form"), elo: t("model_elo") };
+    var names = modelNames();
     var out = '<div class="grid two">';
     Object.keys(names).forEach(function (k) {
       var v = Number(w[k] || 0);
@@ -664,7 +670,7 @@
         return;
       }
       if (state.board === "acca") { root.innerHTML = accaBoardHtml(filtered, sl); return; }
-      var html = '<div class="notice">' + (state.lang === "fr" ? "Chaque ligne est un match pré-match figé. Les marchés sont des probabilités du modèle, pas des cotes." : "Each row is a frozen pre-match prediction. Markets are model probabilities, not odds.") + "</div>";
+      var html = '<div class="notice">' + (state.lang === "fr" ? "Chaque ligne est un match pré-match figé. Les marchés sont des probabilités du modèle. @ = cote équitable (1 / probabilité) ; le flux gratuit n'a pas de cotes bookmakers." : "Each row is a frozen pre-match prediction. Markets are model probabilities. @ = fair odds (1 / probability); the free feed has no bookmaker prices.") + "</div>";
       filtered.forEach(function (it) { html += matchAccHtml(it, false); });
       root.innerHTML = html;
     }).catch(function () {
@@ -797,11 +803,11 @@
     var sel = document.getElementById("mkt-cat");
     function renderMkt() {
       var rows = (wf.markets || []).filter(function (r) { return state.mktCat === "ALL" || r.cat === state.mktCat; });
-      var out = '<div class="tablewrap"><table class="data"><thead><tr><th>' + t("market") + '</th><th>' + t("category") + '</th><th class="num">' + t("n") + '</th><th class="num">' + t("hits") + '</th><th class="num">' + t("hitRate") + '</th><th>' + t("hitRate") + '</th><th class="num">' + t("expected") + "</th></tr></thead><tbody>";
+      var out = '<div class="tablewrap"><table class="data"><thead><tr><th>' + t("market") + '</th><th>' + t("category") + '</th><th class="num">' + t("n") + '</th><th class="num">' + t("hits") + '</th><th class="num">' + t("hitRate") + '</th><th>' + t("hitRate") + '</th><th class="num">' + t("expected") + '</th><th class="num">' + t("fair") + "</th></tr></thead><tbody>";
       rows.forEach(function (r) {
-        out += "<tr><td>" + esc(state.lang === "fr" ? r.fr : r.en) + "</td><td>" + esc(catName(r.cat)) + '</td><td class="num">' + r.n + '</td><td class="num">' + r.hits + '</td><td class="num">' + pct(r.hitRate) + '</td><td>' + bar(r.hitRate, 8, r.hitRate >= r.exp ? "" : "pk") + '</td><td class="num">' + pct(r.exp) + "</td></tr>";
+        out += "<tr><td>" + esc(state.lang === "fr" ? r.fr : r.en) + "</td><td>" + esc(catName(r.cat)) + '</td><td class="num">' + r.n + '</td><td class="num">' + r.hits + '</td><td class="num">' + pct(r.hitRate) + '</td><td>' + bar(r.hitRate, 8, r.hitRate >= r.exp ? "" : "pk") + '</td><td class="num">' + pct(r.exp) + '</td><td class="num">' + (r.fair != null ? Number(r.fair).toFixed(2) : "—") + "</td></tr>";
       });
-      out += "</tbody></table></div>";
+      out += '</tbody></table></div><div class="muted small" style="margin-top:8px">' + t("fairNote") + "</div>";
       document.getElementById("mkt-table").innerHTML = out;
     }
     if (sel) sel.addEventListener("change", function () { state.mktCat = sel.value; renderMkt(); });
@@ -820,7 +826,7 @@
     }
   }
   function modelTableHtml(rows) {
-    var names = { dc: t("model_dc"), pois: t("model_pois"), form: t("model_form"), elo: t("model_elo") };
+    var names = modelNames();
     if (!rows.length) return '<div class="muted">' + t("wfWait") + "</div>";
     var out = '<div class="tablewrap"><table class="data"><thead><tr><th>' + t("model") + '</th><th class="num">' + t("weight") + '</th><th class="num">' + t("wfHit") + '</th><th class="num">' + t("wfBrier") + '</th><th class="num">' + t("wfLL") + "</th></tr></thead><tbody>";
     rows.forEach(function (r) {

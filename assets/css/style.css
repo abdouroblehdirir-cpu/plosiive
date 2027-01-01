@@ -683,3 +683,7 @@ a.rawlink:hover { color: var(--lime); }
   .controls { padding: 10px; }
   .field select, .field input { min-width: 140px; }
 }
+
+/* fair-odds micro label and compact model rows (PLOSIIVE v2) */
+.mkt .fair{color:var(--amber,#ffd93d);font-size:.68em;letter-spacing:.02em;white-space:nowrap;opacity:.9}
+.mkt .p{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}

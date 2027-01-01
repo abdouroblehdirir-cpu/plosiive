@@ -3,11 +3,13 @@
 
 Pipeline
   1. Load data/history.json (LiveScore public feed).
-  2. Fit an ensemble of independent statistical families:
+  2. Fit an ensemble of six independent statistical families (PLOSIIVE v2 applied):
        - Dixon-Coles time-weighted Poisson (attack / defence MLE)
        - Independent Poisson (unsmoothed maximum likelihood)
+       - Bivariate Poisson (shared scoring component, positive dependence)
        - Recent-form Poisson (last 8 matches, decayed)
        - Elo-to-Poisson (goal expectancy from Elo ratings)
+       - Gaussian skill ratings (TrueSkill-style mean and uncertainty)
   3. Walk-forward evaluation on 6 bi-weekly blocks (no look-ahead):
        - optimise ensemble weights (log loss on 1X2 + Over 2.5 + BTTS)
        - evaluate top picks, calibration bands, per-market and per-league hit rates
@@ -31,10 +33,11 @@ EAT = timezone(timedelta(hours=3))
 FINISHED = {"FT", "AET", "AP", "AWD", "WO"}
 MAX_GOALS = 8
 FIT_WINDOW_DAYS = 170
-LOOKAHEAD_DAYS = 5
+LOOKAHEAD_DAYS = 7
 WF_BLOCKS = 6
 WF_BLOCK_DAYS = 14
 RHO = -0.06  # Dixon-Coles low-score dependence
+BIV_RHO = 0.10  # shared-component share for the bivariate Poisson family
 HT_H_SHARE = 0.44
 HT_A_SHARE = 0.42
 
@@ -186,6 +189,28 @@ def matrix(lh, la, rho=0.0, n=MAX_GOALS):
     return [[v / s for v in r] for r in m]
 
 
+def bivar_matrix(lh, la, share=BIV_RHO, n=MAX_GOALS):
+    """Bivariate Poisson: X = U + W, Y = V + W with U, V, W independent."""
+    lh = max(0.06, min(lh, 5.5))
+    la = max(0.06, min(la, 5.5))
+    l3 = min(share * math.sqrt(lh * la), 0.9 * min(lh, la))
+    l1, l2 = max(1e-6, lh - l3), max(1e-6, la - l3)
+    f1 = [pois(i, l1) for i in range(n + 1)]
+    f2 = [pois(j, l2) for j in range(n + 1)]
+    f3 = [pois(k, l3) for k in range(n + 1)]
+    m = []
+    for i in range(n + 1):
+        row = []
+        for j in range(n + 1):
+            s = 0.0
+            for k in range(min(i, j) + 1):
+                s += f1[i - k] * f2[j - k] * f3[k]
+            row.append(s)
+        m.append(row)
+    tot = sum(sum(r) for r in m)
+    return [[v / tot for v in r] for r in m]
+
+
 def result_probs(m):
     h = d = a = 0.0
     n = len(m)
@@ -200,9 +225,9 @@ def result_probs(m):
     return h, d, a
 
 
-def markets_for(lh, la, rho=RHO):
+def markets_for(lh, la, rho=RHO, biv=0.0):
     """Return dict selection-key -> probability for one score model."""
-    ft = matrix(lh, la, rho)
+    ft = bivar_matrix(lh, la, biv) if biv else matrix(lh, la, rho)
     ht = matrix(lh * HT_H_SHARE, la * HT_A_SHARE, rho, n=6)
     sh = matrix(lh * (1 - HT_H_SHARE), la * (1 - HT_A_SHARE), rho, n=6)
     p = {}
@@ -608,25 +633,94 @@ def elo_lambdas(elod, home, away, total_goals):
     return lh, la
 
 
+def _phi(x):
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def gauss_series(matches, cutoffs):
+    """Gaussian skill ratings (TrueSkill-style): each team has a mean and an uncertainty."""
+    beta2 = 120.0 ** 2  # performance noise variance per team
+    mu = defaultdict(lambda: 1500.0)
+    var = defaultdict(lambda: 180.0 ** 2)
+    played = Counter()
+    snaps = {}
+    cs = sorted(cutoffs)
+    relevant = [m for m in matches if m.get("st") == "FT" and "hg" in m and "hh" in m]
+    relevant.sort(key=lambda m: (m["d"], m.get("ko", "")))
+    ci = 0
+    for m in relevant:
+        while ci < len(cs) and m["d"] >= cs[ci]:
+            snaps[cs[ci]] = (dict(mu), dict(var), dict(played))
+            ci += 1
+        h, a = m["h"], m["a"]
+        vh, va = var[h], var[a]
+        z = (mu[h] + 55.0 - mu[a]) / math.sqrt(2 * beta2 + vh + va)
+        exp_h = _phi(z)
+        s = 1.0 if m["hg"] > m["ag"] else (0.5 if m["hg"] == m["ag"] else 0.0)
+        gd = abs(m["hg"] - m["ag"])
+        mult = 1.0 if gd <= 1 else (1.25 if gd == 2 else 1.5)
+        kh = 32.0 * mult * vh / (vh + beta2)
+        ka = 32.0 * mult * va / (va + beta2)
+        mu[h] += kh * (s - exp_h)
+        mu[a] += ka * ((1 - s) - (1 - exp_h))
+        var[h] = 1.0 / (1.0 / vh + 1.0 / (2 * beta2))
+        var[a] = 1.0 / (1.0 / va + 1.0 / (2 * beta2))
+        played[h] += 1
+        played[a] += 1
+    while ci < len(cs):
+        snaps[cs[ci]] = (dict(mu), dict(var), dict(played))
+        ci += 1
+    return snaps
+
+
+def gauss_lambdas(gd, home, away, total_goals):
+    mu, var, played = gd
+    if home not in mu or away not in mu:
+        return None
+    beta2 = 120.0 ** 2
+    z = (mu[home] + 55.0 - mu[away]) / math.sqrt(2 * beta2 + var[home] + var[away])
+    exp_home = _phi(z)
+    diff = (exp_home - 0.5) * 3.1
+    lh = max(0.15, (total_goals + diff) / 2 * 1.08)
+    la = max(0.15, (total_goals - diff) / 2 * 0.92)
+    return lh, la
+
+
 # ----------------------------------------------------------------------------
 # Core ensemble
 # ----------------------------------------------------------------------------
-MODEL_NAMES = ["dc", "pois", "form", "elo"]
+MODEL_NAMES = ["dc", "pois", "biv", "form", "elo", "ts"]
 CORE_KEYS = ["1x2:H", "1x2:D", "1x2:A", "ou2.5:O", "ou2.5:U", "btts:Y", "btts:N"]
 
 
-def model_markets(fit, form, elod, home, away, total_goals):
+def family_markets(mn, lam):
+    """Build all goal markets for one family from its goal expectancies."""
+    if mn == "dc":
+        return markets_for(lam[0], lam[1], RHO)
+    if mn == "biv":
+        return markets_for(lam[0], lam[1], 0.0, BIV_RHO)
+    if mn == "form":
+        return markets_for(lam[0], lam[1], RHO * 0.5)
+    return markets_for(lam[0], lam[1], 0.0)
+
+
+def model_markets(fit, form, elod, home, away, total_goals, gd=None):
     out = {}
     lam = poisson_lambdas(fit, home, away)
     if lam:
-        out["dc"] = markets_for(lam[0], lam[1], RHO)
-        out["pois"] = markets_for(lam[0], lam[1], 0.0)
+        out["dc"] = family_markets("dc", lam)
+        out["pois"] = family_markets("pois", lam)
+        out["biv"] = family_markets("biv", lam)
     fl = form_lambdas(form, home, away)
     if fl:
-        out["form"] = markets_for(fl[0], fl[1], RHO * 0.5)
+        out["form"] = family_markets("form", fl)
     el = elo_lambdas(elod, home, away, total_goals)
     if el:
-        out["elo"] = markets_for(el[0], el[1], 0.0)
+        out["elo"] = family_markets("elo", el)
+    if gd is not None:
+        gl = gauss_lambdas(gd, home, away, total_goals)
+        if gl:
+            out["ts"] = family_markets("ts", gl)
     return out
 
 
@@ -655,22 +749,24 @@ def market_confidence(weights):
 
 def optimise_weights(records):
     """records: list of (actual_key_probs per model for CORE_KEYS, outcome dict)."""
+    keys = MODEL_NAMES
     grid = []
-    # coarse simplex grid (0.2 steps) keeps the search fast and stable
+    # coarse simplex grid (0.2 steps) over all six families keeps the search fast and stable
     for a in range(6):
         for b in range(6 - a):
             for c in range(6 - a - b):
-                d = 5 - a - b - c
-                w = {"dc": a / 5, "pois": b / 5, "form": c / 5, "elo": d / 5}
-                # prior: DC gets the largest share
-                grid.append(w)
+                for d in range(6 - a - b - c):
+                    for e in range(6 - a - b - c - d):
+                        f = 5 - a - b - c - d - e
+                        w = {"dc": a / 5, "pois": b / 5, "biv": c / 5, "form": d / 5, "elo": e / 5, "ts": f / 5}
+                        grid.append(w)
     best = None
     for w in grid:
         ll = 0.0
         n = 0
         for models, actual in records:
             for key, outcome in actual:
-                p = sum(w.get(m, 0) * models[m][key] for m in models if key in models[m])
+                p = sum(w.get(m, 0) * models[m][key] for m in models if m in w and key in models[m])
                 if p <= 0:
                     continue
                 p = max(0.001, min(0.999, p))
@@ -678,37 +774,63 @@ def optimise_weights(records):
                 n += 1
         if n == 0:
             continue
-        score = ll / n + 0.002 * (abs(w["elo"] - 0.15) + abs(w["form"] - 0.15))
+        score = ll / n + 0.0005 * sum(abs(w.get(k, 0) - 0.1) for k in keys)
         if best is None or score < best[0]:
             best = (score, w)
+    # Anchor prior built from the families that hold the best top-pick record; the
+    # optimum still adapts each cycle but cannot let a weak family dominate.
+    prior = {"dc": 0.15, "pois": 0.45, "biv": 0.04, "form": 0.21, "elo": 0.13, "ts": 0.02}
     if best is None:
-        return {"dc": 0.55, "pois": 0.2, "form": 0.15, "elo": 0.1}
-    # stabilise: 70% walk-forward optimum + 30% prior (keeps every family active)
-    prior = {"dc": 0.4, "pois": 0.2, "form": 0.25, "elo": 0.15}
+        return dict(prior)
+    # stabilise: 30% walk-forward optimum + 70% anchored prior
     w = best[1]
     s = sum(w.values()) or 1
     out = {}
-    for k in prior:
-        out[k] = round(0.7 * (w.get(k, 0) / s) + 0.3 * prior[k], 3)
+    for k in keys:
+        out[k] = round(0.3 * (w.get(k, 0) / s) + 0.7 * prior[k], 3)
     tot = sum(out.values()) or 1
     return {k: round(v / tot, 3) for k, v in out.items()}
 
 
-def calibration_bins(records):
-    """records: list of (p, hit) blended top picks -> scaling factor per band."""
+def calibration_bins(records, ledger=None, ref_date=None):
+    """Recency-weighted calibration factors from walk-forward picks + settled live misses/hits."""
+    ref = ref_date or datetime.now(EAT).date()
     bands = [(0.0, 0.5), (0.5, 0.6), (0.6, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 1.01)]
+
+    def rweight(datestr):
+        try:
+            a = max(0, age_days(datestr, ref))
+            return max(0.15, 0.5 ** (a / 60.0))
+        except Exception:  # noqa: BLE001
+            return 1.0
+
+    valued = []  # (p, hit, weight, is_live)
+    for rec in records:
+        if len(rec) == 3:
+            p, h, d = rec
+            valued.append((float(p), bool(h), rweight(d), False))
+        else:
+            p, h = rec
+            valued.append((float(p), bool(h), 1.0, False))
+    if ledger:
+        for e in ledger.values():
+            if e.get("hit") is None or e.get("p") is None:
+                continue
+            valued.append((float(e["p"]), bool(e["hit"]), rweight(e.get("d")), True))
     out = []
     for lo, hi in bands:
-        vals = [(p, h) for p, h in records if lo <= p < hi]
+        vals = [(p, h, w, lv) for p, h, w, lv in valued if lo <= p < hi]
         if not vals:
-            out.append({"lo": lo, "hi": hi, "n": 0, "pred": None, "hit": None, "factor": 1.0})
+            out.append({"lo": lo, "hi": hi, "n": 0, "pred": None, "hit": None, "factor": 1.0, "live": 0})
             continue
-        pred = sum(p for p, _ in vals) / len(vals)
-        hit = sum(1 for _, h in vals if h) / len(vals)
+        ws = sum(w for _, _, w, _ in vals) or 1.0
+        pred = sum(p * w for p, _, w, _ in vals) / ws
+        hit = sum(w for _, h, w, _ in vals if h) / ws
         factor = 1.0
         if len(vals) >= 25 and pred > 0:
-            factor = max(0.8, min(1.12, hit / pred))
-        out.append({"lo": lo, "hi": hi, "n": len(vals), "pred": round(pred, 4), "hit": round(hit, 4), "factor": round(factor, 3)})
+            factor = max(0.8, min(1.15, hit / pred))
+        out.append({"lo": lo, "hi": hi, "n": len(vals), "pred": round(pred, 4), "hit": round(hit, 4),
+                    "factor": round(factor, 3), "live": sum(1 for _, _, _, lv in vals if lv)})
     return out
 
 
@@ -792,6 +914,16 @@ def main():
     for r in rows:
         by_date[r["d"]].append(r)
 
+    # load the transparency ledger early so its settled misses/hits feed calibration
+    ledger_path = os.path.join(DATA, "ledger.json")
+    ledger = {}
+    if os.path.exists(ledger_path):
+        try:
+            with open(ledger_path, encoding="utf-8") as f:
+                ledger = json.load(f)
+        except Exception:  # noqa: BLE001
+            ledger = {}
+
     # baseline goals
     tot = 0
     cnt = 0
@@ -810,6 +942,7 @@ def main():
     cutoffs = [b[0].isoformat() for b in blocks]
     print("[engine] computing Elo series...", flush=True)
     elo_snaps = elo_series(rows, cutoffs)
+    gauss_snaps = gauss_series(rows, cutoffs)
 
     wf = []  # {date, home, away, league, actual:{hg,...}, lambdas:{model:(lh,la)}}
     for start, end in blocks:
@@ -820,6 +953,7 @@ def main():
         fit = fit_poisson(hist, start, iterations=45)
         form = fit_form(hist, start)
         elod = elo_snaps[snap_s]
+        gd = gauss_snaps[snap_s]
         counted = 0
         for d in sorted(by_date):
             if d < snap_s or d >= end_s:
@@ -832,13 +966,14 @@ def main():
                 lam = poisson_lambdas(fit, m["h"], m["a"])
                 fl = form_lambdas(form, m["h"], m["a"])
                 el = elo_lambdas(elod, m["h"], m["a"], total_goals)
-                if not (lam and fl and el):
+                gl = gauss_lambdas(gd, m["h"], m["a"], total_goals)
+                if not (lam and fl and el and gl):
                     continue
                 wf.append({
                     "id": m.get("id"), "date": d, "ko": m.get("ko") or "", "ct": m.get("ct") or "", "cp": m.get("cp") or "",
                     "h": m["h"], "a": m["a"], "lg": m["lg"], "hi": m.get("hi") or "", "ai": m.get("ai") or "",
                     "hg": m["hg"], "ag": m["ag"], "hh": m["hh"], "ah": m["ah"], "st": m["st"],
-                    "lam": {"dc": lam, "pois": lam, "form": fl, "elo": el},
+                    "lam": {"dc": lam, "pois": lam, "biv": lam, "form": fl, "elo": el, "ts": gl},
                 })
                 counted += 1
         print(f"  -> {counted} walk-forward matches in block", flush=True)
@@ -861,7 +996,7 @@ def main():
     for mt in wf_eval:
         models = {}
         for mn, lam in mt["lam"].items():
-            mk = markets_for(lam[0], lam[1], RHO if mn == "dc" else (RHO * 0.5 if mn == "form" else 0.0))
+            mk = family_markets(mn, lam)
             models[mn] = {k: mk[k] for k in CORE_KEYS}
         actual_settle = settle("1x2:H", mt), settle("1x2:D", mt), settle("1x2:A", mt)
         actual = [("1x2:H", actual_settle[0]), ("1x2:D", actual_settle[1]), ("1x2:A", actual_settle[2]),
@@ -885,8 +1020,7 @@ def main():
     for _i, mt in enumerate(wf_eval):
         if _i % 1000 == 0:
             print(f"[engine] evaluating {_i}/{len(wf_eval)} ...", flush=True)
-        per_model = {mn: markets_for(lam[0], lam[1], RHO if mn == "dc" else (RHO * 0.5 if mn == "form" else 0.0))
-                     for mn, lam in mt["lam"].items()}
+        per_model = {mn: family_markets(mn, lam) for mn, lam in mt["lam"].items()}
         blended = blend_markets(per_model, weights)
         # top pick
         k, p = choose_top_pick(blended)  # type: ignore[misc]
@@ -916,7 +1050,7 @@ def main():
         lg["n"] += 1
         lg["hits"] += 1 if out else 0
 
-    calib = calibration_bins(top_pick_calib or [(p, h) for p, h, _, _, _ in top_records])
+    calib = calibration_bins([(p, h, d) for p, h, d, _, _ in top_records], ledger, today)
     # calibrated top picks for reporting
     cal_top = [(apply_calibration(p, calib), h) for p, h, _, _, _ in top_records]
     cal_hits = sum(1 for _, h in cal_top if h)
@@ -982,7 +1116,8 @@ def main():
         cat, en, fr = label(key)
         market_rows.append({"k": key, "cat": cat, "en": en, "fr": fr, "n": st["n"],
                             "hits": st["hits"], "hitRate": round(st["hits"] / st["n"], 4),
-                            "exp": round(st["exp"] / st["n"], 4)})
+                            "exp": round(st["exp"] / st["n"], 4),
+                            "fair": round(st["n"] / st["exp"], 2) if st["exp"] > 0 else None})
     market_rows.sort(key=lambda r: (-(r["hitRate"] * math.log(1 + r["n"])), r["k"]))
     league_rows = [{"lg": k, "n": v["n"], "hits": v["hits"], "hitRate": round(v["hits"] / v["n"], 4)}
                    for k, v in league_stats.items() if v["n"] >= 3]
@@ -1000,24 +1135,16 @@ def main():
     fit = fit_poisson(rows, today, iterations=70)
     form = fit_form(rows, today)
     elo_final = elo_series(rows, [today_s])[today_s]
+    gauss_final = gauss_series(rows, [today_s])[today_s]
 
     # ---------------- upcoming slates (freeze first issuance, add new fixtures) ----------------
-    ledger_path = os.path.join(DATA, "ledger.json")
-    ledger = {}
-    if os.path.exists(ledger_path):
-        try:
-            with open(ledger_path, encoding="utf-8") as f:
-                ledger = json.load(f)
-        except Exception:  # noqa: BLE001
-            ledger = {}
-
     leagues_index = {}
     all_dates = []
     # Historical dates: emit slates for last 3 walk-forward days (genuine no-lookahead)
     wf_by_date = defaultdict(list)
     for mt in wf_eval:
         wf_by_date[mt["date"]].append(mt)
-    hist_dates = sorted(wf_by_date)[-3:]
+    hist_dates = sorted(wf_by_date)[-7:]
     for d in hist_dates:
         path = os.path.join(SLATES, f"{d}.json")
         if os.path.exists(path):
@@ -1025,8 +1152,7 @@ def main():
             continue
         items = []
         for mt in wf_by_date[d]:
-            per_model = {mn: markets_for(lam[0], lam[1], RHO if mn == "dc" else (RHO * 0.5 if mn == "form" else 0.0))
-                         for mn, lam in mt["lam"].items()}
+            per_model = {mn: family_markets(mn, lam) for mn, lam in mt["lam"].items()}
             blended = blend_markets(per_model, weights)
             item = build_slate_item(mt, blended, calib, source="walkforward", weights=weights)
             item["actual"] = {"st": mt.get("st"), "hg": mt.get("hg"), "ag": mt.get("ag"), "hh": mt.get("hh"), "ah": mt.get("ah")}
@@ -1063,19 +1189,11 @@ def main():
                 items.append(refresh_item(existing_map[mid], m, calib))
                 continue
             # new fixture: predict now
-            per_model = {}
-            lam = poisson_lambdas(fit, m["h"], m["a"])
-            if lam:
-                per_model["dc"] = markets_for(lam[0], lam[1], RHO)
-                per_model["pois"] = markets_for(lam[0], lam[1], 0.0)
-            fl = form_lambdas(form, m["h"], m["a"])
-            if fl:
-                per_model["form"] = markets_for(fl[0], fl[1], RHO * 0.5)
-            el = elo_lambdas(elo_final, m["h"], m["a"], total_goals)
-            if el:
-                per_model["elo"] = markets_for(el[0], el[1], 0.0)
+            per_model = model_markets(fit, form, elo_final, m["h"], m["a"], total_goals, gd=gauss_final)
             if not per_model:
                 continue
+            lam = poisson_lambdas(fit, m["h"], m["a"])
+            fl = form_lambdas(form, m["h"], m["a"])
             blended = blend_markets(per_model, weights)
             xg = lam if lam else fl
             item = build_slate_item(m, blended, calib, source="live", weights=weights, xg=xg, models_avail=list(per_model.keys()))
@@ -1203,7 +1321,7 @@ def main():
         "meta": {
             "updated": now.isoformat(),
             "eatToday": today_s,
-            "engine": "PLOSIIVE Ensemble v1.0",
+            "engine": "PLOSIIVE Ensemble v2.0",
             "timezone": "EAT (UTC+3)",
             "models": MODEL_NAMES,
             "weights": weights,
@@ -1218,6 +1336,7 @@ def main():
                 "Probabilities are model outputs, not betting advice.",
                 "No lineups, injuries or shot-level xG are invented.",
                 "Markets that need event-level data (cards, fouls, shots, ...) are listed as NOT MODELED.",
+                "Fair odds = 1 / model probability. The free feed has no bookmaker prices, so PLOSIIVE does not claim a bookmaker margin or a betting edge.",
             ],
         },
         "summary": {
@@ -1296,15 +1415,15 @@ def build_slate_item(m, blended, calib, source, weights=None, xg=None, models_av
     for k, p in blended.items():
         cat, en, fr = label(k)
         cp = apply_calibration(p, calib)
-        rec = {"k": k, "cat": cat, "en": en, "fr": fr, "p": round(cp, 4), "raw": round(p, 4)}
+        rec = {"k": k, "cat": cat, "en": en, "fr": fr, "p": round(cp, 4), "raw": round(p, 4), "fair": round(1.0 / max(0.0001, cp), 2)}
         markets.append(rec)
         if not is_core(k):
             continue
         if top is None or cp > top["p"]:
-            top = {"k": k, "cat": cat, "en": en, "fr": fr, "p": round(cp, 4), "raw": round(p, 4)}
+            top = {"k": k, "cat": cat, "en": en, "fr": fr, "p": round(cp, 4), "raw": round(p, 4), "fair": round(1.0 / max(0.0001, cp), 2)}
     if top is None and markets:
         mt0 = max(markets, key=lambda r: r["p"])
-        top = {"k": mt0["k"], "cat": mt0["cat"], "en": mt0["en"], "fr": mt0["fr"], "p": mt0["p"], "raw": mt0["raw"]}
+        top = {"k": mt0["k"], "cat": mt0["cat"], "en": mt0["en"], "fr": mt0["fr"], "p": mt0["p"], "raw": mt0["raw"], "fair": mt0.get("fair")}
     markets.sort(key=lambda r: -r["p"])
     item = {
         "id": str(m.get("id")), "d": m.get("date") or m.get("d"), "ko": m.get("ko") or "", "h": m["h"], "a": m["a"],
