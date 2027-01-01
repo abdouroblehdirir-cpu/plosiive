@@ -19,7 +19,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,6 +29,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Apply pending upgrade patch
+        run: |
+          if [ -f upgrade_v2.py ]; then python upgrade_v2.py; fi
+
       - name: Restore match history cache
         uses: actions/cache@v4
         with:
@@ -36,9 +40,18 @@ jobs:
           key: history-${{ github.run_id }}
           restore-keys: |
             history-
+          save-always: true
 
       - name: Fetch free data (LiveScore feed + RSS)
-        run: python scripts/fetch.py
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if python scripts/fetch.py; then ok=1; break; fi
+            echo "fetch attempt $i failed, retrying..."
+            sleep 10
+          done
+          if [ "$ok" != "1" ]; then echo "fetch failed after 3 attempts"; exit 1; fi
+          test -f data/history.json
 
       - name: Run prediction engine, walk-forward and calibration
         run: python scripts/engine.py
@@ -47,14 +60,21 @@ jobs:
         run: |
           git config user.name "plosiive-bot"
           git config user.email "plosiive-bot@users.noreply.github.com"
-          git add data/site.json data/news.json data/fetch-log.json data/ledger.json data/slates 2>/dev/null || true
+          # history.json lives in the Actions cache to keep the repository small
+          git add -A
           git reset -- .github data/history.json 2>/dev/null || true
           if git diff --cached --quiet; then
-            echo "No data changes to commit."
+            echo "No changes to commit."
           else
             git commit -m "chore(data): auto-refresh predictions [skip ci]"
-            git pull --rebase --autostash origin main || true
-            git push origin HEAD:main
+            pushed=0
+            for i in 1 2 3 4; do
+              if git push origin HEAD:main; then pushed=1; break; fi
+              echo "push rejected, rebasing on origin/main (attempt $i)"
+              git pull --rebase --autostash origin main || true
+              sleep 4
+            done
+            if [ "$pushed" != "1" ]; then echo "push failed after retries"; exit 1; fi
           fi
 
       - name: Configure GitHub Pages
